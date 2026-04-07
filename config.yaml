@@ -1,0 +1,72 @@
+# 症状-药物因果图谱超适应症预警系统 - 配置文件
+
+# API服务配置
+api:
+  host: "0.0.0.0"
+  port: 8000
+  reload: false
+  log_level: "info"
+
+# 默认科室列表
+departments:
+  - "心血管内科"
+  - "呼吸内科"
+  - "神经内科"
+  - "消化内科"
+  - "内分泌科"
+  - "肾内科"
+  - "血液内科"
+  - "风湿免疫科"
+  - "感染内科"
+  - "急诊科"
+
+# 数据配置
+data:
+  # 默认数据目录
+  data_dir: "./data"
+  # 默认病历文件
+  medical_records_file: "medical_records.json"
+  # 默认药品说明书文件
+  drug_manual_file: "drug_manual.json"
+  # 默认科室映射文件
+  dept_mapping_file: "dept_mapping.json"
+  # 输出目录
+  output_dir: "./data/output"
+
+# 异常检测配置
+detection:
+  # 默认Top N信号数
+  default_top_n: 20
+  # 默认最小频次阈值
+  default_min_frequency: 1
+  # 默认最小异常分数阈值
+  default_min_anomaly_score: 0.0
+  # 高风险阈值倍数（均值+倍数*标准差）
+  high_risk_std_multiplier: 1.0
+
+# LLM配置
+llm:
+  # 默认Provider: openai / anthropic / mock
+  default_provider: "mock"
+  # 默认模型
+  default_model: "gpt-4"
+  # 批量抽取延迟（秒）
+  batch_delay: 0.3
+  # 超时时间（秒）
+  timeout: 60
+
+# 图谱配置
+graph:
+  # PageRank阻尼系数
+  pagerank_damping: 0.85
+  # PageRank迭代次数
+  pagerank_iterations: 100
+  # 节点度数统计Top N
+  degree_top_n: 10
+
+# Web服务配置
+web:
+  # Web服务端口
+  port: 3000
+  # 是否自动启动Web服务
+  auto_start: false

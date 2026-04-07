@@ -1,0 +1,42 @@
+# Environment
+.env
+venv/
+.venv/
+node_modules/
+
+# Build outputs
+target/
+dist/
+build/
+coverage/
+.next/
+.nuxt/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Logs and temp
+logs/
+tmp/
+temp/
+*.log
+*.tmp
+*.temp
+.cache/
+
+# Data outputs (runtime generated)
+data/output/
+data/*.json
+
+# Round metadata (not project files)
+score.json
+run.py
+
+# OS
+.DS_Store
+Thumbs.db

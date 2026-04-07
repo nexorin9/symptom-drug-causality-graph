@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>症状-药物因果图谱可视化</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🩺 症状-药物因果图谱超适应症预警系统</h1>
+            <p class="subtitle">实时可视化监控医院各科室用药情况，发现超适应症用药信号</p>
+        </header>
+
+        <div class="toolbar">
+            <div class="toolbar-left">
+                <button id="btn-load-data" class="btn btn-primary">
+                    📊 加载数据并构建图谱
+                </button>
+                <button id="btn-refresh" class="btn btn-secondary">
+                    🔄 刷新
+                </button>
+                <select id="dept-filter" class="select">
+                    <option value="">全科室</option>
+                    <option value="心血管内科">心血管内科</option>
+                    <option value="呼吸内科">呼吸内科</option>
+                    <option value="神经内科">神经内科</option>
+                </select>
+            </div>
+            <div class="toolbar-right">
+                <button id="btn-toggle-community" class="btn btn-secondary" title="切换集群显示">
+                    🔍 集群视图
+                </button>
+                <a href="signals.html" class="btn btn-outline">
+                    📋 查看信号列表
+                </a>
+            </div>
+        </div>
+
+        <div class="stats-bar">
+            <div class="stat-item">
+                <span class="stat-label">节点数</span>
+                <span id="stat-nodes" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">边数</span>
+                <span id="stat-edges" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">药物节点</span>
+                <span id="stat-drugs" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">症状节点</span>
+                <span id="stat-symptoms" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">超适应症信号</span>
+                <span id="stat-signals" class="stat-value highlight">0</span>
+            </div>
+            <div class="stat-item" id="stat-community-container" style="display:none;">
+                <span class="stat-label">集群数</span>
+                <span id="stat-communities" class="stat-value">0</span>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="graph-panel">
+                <div class="panel-header">
+                    <h2>📈 因果关系图谱</h2>
+                    <div class="graph-legend">
+                        <span class="legend-item">
+                            <span class="legend-dot drug"></span> 药物
+                        </span>
+                        <span class="legend-item">
+                            <span class="legend-dot symptom"></span> 症状
+                        </span>
+                        <span class="legend-item">
+                            <span class="legend-line normal"></span> 正常用药
+                        </span>
+                        <span class="legend-item">
+                            <span class="legend-line off-label"></span> 超适应症
+                        </span>
+                    </div>
+                </div>
+                <div id="graph-container" class="graph-container">
+                    <div id="graph-loading" class="loading-overlay" style="display: none;">
+                        <div class="spinner"></div>
+                        <p>正在加载数据...</p>
+                    </div>
+                    <svg id="graph-svg"></svg>
+                </div>
+                <div class="graph-controls">
+                    <label>
+                        边的粗细权重:
+                        <input type="range" id="edge-weight-scale" min="1" max="5" value="2" step="0.5">
+                    </label>
+                    <label>
+                        节点大小:
+                        <input type="range" id="node-size-scale" min="1" max="5" value="2" step="0.5">
+                    </label>
+                    <button id="btn-reset-zoom" class="btn btn-small">重置缩放</button>
+                </div>
+            </div>
+
+            <div class="detail-panel">
+                <div class="panel-header">
+                    <h2>📌 详情信息</h2>
+                </div>
+                <div id="detail-content" class="detail-content">
+                    <p class="placeholder-text">点击图谱中的节点查看详情</p>
+                </div>
+
+                <div class="panel-header" style="margin-top: 20px;">
+                    <h2>⚠️ 高风险信号</h2>
+                </div>
+                <div id="high-risk-signals" class="signal-list">
+                    <p class="placeholder-text">暂无高风险信号</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="node-tooltip" class="tooltip" style="display: none;"></div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/graph.js"></script>
+    <script>
+        // 全局状态
+        let graphData = null;
+        let signalsData = null;
+        let communityData = null;
+        let showCommunity = false;
+        let degreeStatsData = null;
+
+        // DOM 元素
+        const elements = {
+            btnLoadData: document.getElementById('btn-load-data'),
+            btnRefresh: document.getElementById('btn-refresh'),
+            btnToggleCommunity: document.getElementById('btn-toggle-community'),
+            deptFilter: document.getElementById('dept-filter'),
+            statNodes: document.getElementById('stat-nodes'),
+            statEdges: document.getElementById('stat-edges'),
+            statDrugs: document.getElementById('stat-drugs'),
+            statSymptoms: document.getElementById('stat-symptoms'),
+            statSignals: document.getElementById('stat-signals'),
+            statCommunities: document.getElementById('stat-communities'),
+            statCommunityContainer: document.getElementById('stat-community-container'),
+            detailContent: document.getElementById('detail-content'),
+            highRiskSignals: document.getElementById('high-risk-signals'),
+            graphLoading: document.getElementById('graph-loading'),
+            edgeWeightScale: document.getElementById('edge-weight-scale'),
+            nodeSizeScale: document.getElementById('node-size-scale'),
+            btnResetZoom: document.getElementById('btn-reset-zoom')
+        };
+
+        // 初始化
+        async function init() {
+            // 绑定事件
+            elements.btnLoadData.addEventListener('click', loadAndBuildGraph);
+            elements.btnRefresh.addEventListener('click', refreshData);
+            elements.btnToggleCommunity.addEventListener('click', toggleCommunityView);
+            elements.deptFilter.addEventListener('change', onDeptFilterChange);
+            elements.edgeWeightScale.addEventListener('input', onScaleChange);
+            elements.nodeSizeScale.addEventListener('input', onScaleChange);
+            elements.btnResetZoom.addEventListener('click', resetZoom);
+
+            // 尝试自动加载数据
+            try {
+                await loadAndBuildGraph();
+            } catch (e) {
+                console.log('API not available, showing empty state');
+            }
+        }
+
+        // 加载数据并构建图谱
+        async function loadAndBuildGraph() {
+            elements.graphLoading.style.display = 'flex';
+
+            try {
+                // 构建图谱
+                const buildResult = await API.buildGraph('medical_records.json');
+                console.log('Graph built:', buildResult);
+
+                // 获取图谱统计
+                const stats = await API.getGraphStats();
+                updateStats(stats);
+
+                // 获取度数统计
+                try {
+                    degreeStatsData = await API.getDegreeStats();
+                    console.log('Degree stats:', degreeStatsData);
+                } catch (e) {
+                    console.log('Degree stats not available:', e.message);
+                }
+
+                // 获取社区数据
+                try {
+                    communityData = await API.getCommunities();
+                    console.log('Communities:', communityData);
+                    elements.statCommunityContainer.style.display = 'inline-block';
+                    elements.statCommunities.textContent = communityData.num_communities;
+                } catch (e) {
+                    console.log('Communities not available:', e.message);
+                    communityData = null;
+                }
+
+                // 获取信号
+                signalsData = await API.getSignals(50);
+                updateHighRiskSignals(signalsData.high_risk_signals);
+
+                // 导出图谱数据用于可视化
+                graphData = await API.exportGraph();
+                renderGraph(graphData);
+
+            } catch (error) {
+                console.error('Failed to load data:', error);
+                showError('加载数据失败: ' + error.message);
+            } finally {
+                elements.graphLoading.style.display = 'none';
+            }
+        }
+
+        // 刷新数据
+        async function refreshData() {
+            await loadAndBuildGraph();
+        }
+
+        // 切换集群视图
+        async function toggleCommunityView() {
+            showCommunity = !showCommunity;
+            elements.btnToggleCommunity.classList.toggle('btn-primary', showCommunity);
+            elements.btnToggleCommunity.classList.toggle('btn-secondary', !showCommunity);
+            elements.btnToggleCommunity.textContent = showCommunity ? '🔍 集群视图(开)' : '🔍 集群视图';
+            if (graphData) {
+                renderGraph(graphData);
+            }
+        }
+
+        // 科室筛选变化
+        async function onDeptFilterChange() {
+            const dept = elements.deptFilter.value;
+            // 重新获取该科室的数据
+            if (graphData) {
+                const filteredData = filterGraphByDept(graphData, dept);
+                renderGraph(filteredData);
+            }
+        }
+
+        // 按科室筛选图谱数据
+        function filterGraphByDept(data, dept) {
+            if (!dept) return data;
+
+            // 获取该科室的节点
+            const deptNodes = new Set();
+            const deptEdges = [];
+
+            data.edges.forEach(edge => {
+                const sourceNode = data.nodes.find(n => n.id === edge.source);
+                if (sourceNode && sourceNode.department === dept) {
+                    deptNodes.add(edge.source);
+                    deptNodes.add(edge.target);
+                    deptEdges.push(edge);
+                }
+            });
+
+            const filteredNodes = data.nodes.filter(n => deptNodes.has(n.id));
+
+            return { nodes: filteredNodes, edges: deptEdges };
+        }
+
+        // 更新统计信息
+        function updateStats(stats) {
+            elements.statNodes.textContent = stats.total_nodes;
+            elements.statEdges.textContent = stats.total_edges;
+            elements.statDrugs.textContent = stats.drug_nodes;
+            elements.statSymptoms.textContent = stats.symptom_nodes;
+        }
+
+        // 更新高风险信号列表
+        function updateHighRiskSignals(signals) {
+            if (!signals || signals.length === 0) {
+                elements.highRiskSignals.innerHTML = '<p class="placeholder-text">暂无高风险信号</p>';
+                return;
+            }
+
+            elements.statSignals.textContent = signals.length;
+
+            const html = signals.slice(0, 10).map(signal => `
+                <div class="signal-item ${signal.is_indicated ? '' : 'off-label'}">
+                    <div class="signal-header">
+                        <span class="drug-name">${signal.drug_name}</span>
+                        <span class="signal-score">评分: ${signal.anomaly_score.toFixed(2)}</span>
+                    </div>
+                    <div class="signal-body">
+                        <p>症状: ${signal.symptom}</p>
+                        <p>科室: ${signal.department}</p>
+                        <p>频次: ${signal.frequency}</p>
+                        ${signal.is_indicated ? '<span class="badge success">适应症内</span>' : '<span class="badge danger">超适应症</span>'}
+                    </div>
+                </div>
+            `).join('');
+
+            elements.highRiskSignals.innerHTML = html;
+        }
+
+        // 渲染图谱
+        function renderGraph(data) {
+            if (!data || !data.nodes || data.nodes.length === 0) {
+                showEmptyGraph();
+                return;
+            }
+
+            const edgeWeightScale = parseFloat(elements.edgeWeightScale.value);
+            const nodeSizeScale = parseFloat(elements.nodeSizeScale.value);
+
+            GraphRenderer.render(data, {
+                edgeWeightScale,
+                nodeSizeScale,
+                signals: signalsData ? signalsData.all_signals : [],
+                communities: communityData,
+                showCommunities: showCommunity
+            });
+        }
+
+        // 显示空图谱状态
+        function showEmptyGraph() {
+            const svg = d3.select('#graph-svg');
+            svg.selectAll('*').remove();
+            svg.append('text')
+                .attr('x', '50%')
+                .attr('y', '50%')
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#666')
+                .text('暂无数据，请点击"加载数据"按钮');
+        }
+
+        // 缩放比例变化
+        function onScaleChange() {
+            if (graphData) {
+                renderGraph(graphData);
+            }
+        }
+
+        // 重置缩放
+        function resetZoom() {
+            GraphRenderer.resetZoom();
+        }
+
+        // 显示错误
+        function showError(message) {
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'error-toast';
+            errorDiv.textContent = message;
+            document.body.appendChild(errorDiv);
+            setTimeout(() => errorDiv.remove(), 3000);
+        }
+
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>

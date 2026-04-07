@@ -1,0 +1,53 @@
+# 症状-药物因果图谱超适应症预警系统 - Docker Compose 配置
+# API服务 + Web静态服务组合配置
+
+version: '3.8'
+
+services:
+  # API服务
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: final
+    container_name: symptom-drug-api
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - LLM_PROVIDER=${LLM_PROVIDER:-mock}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4}
+      - DATA_DIR=/app/data
+      - OUTPUT_DIR=/app/data/output
+    volumes:
+      - ./data:/app/data
+      - ./config.yaml:/app/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - symptom-drug-network
+
+  # Web静态文件服务（用于开发/演示）
+  web:
+    image: nginx:alpine
+    container_name: symptom-drug-web
+    ports:
+      - "3000:80"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - symptom-drug-network
+
+networks:
+  symptom-drug-network:
+    driver: bridge
